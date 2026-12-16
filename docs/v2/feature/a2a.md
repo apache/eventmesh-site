@@ -768,14 +768,16 @@ the future's completion callback.
 
 The 400-vs-500 split is contract: caller errors (bad input, unknown agent)
 are 400 and **must not** be retried unchanged; a 500 at submit means the
-task record was **not** created, so a safe retry after recovery will not
-duplicate the task.
+task record was **not** created (verified by the multi-instance HA test:
+`realMeta` stays empty when the outage is open), so a safe retry after
+recovery will not duplicate the task.
 
 ### Epoch fencing (multi-instance)
 
 Every task record carries a `taskEpoch` assigned at creation:
 `(bootMillis << 20) | (per-process counter & 0xFFFFF)`. Every status
-update is a compare-and-swap carrying the epoch the writer last observed:
+update is a compare-and-swap (`MetaStore.tryAcquire`) carrying the epoch
+the writer last observed:
 
 - a writer whose epoch is stale (e.g. an instance that restarted, or
   replayed an old snapshot) gets `updateStatus == false` and cannot
@@ -804,26 +806,23 @@ fresh writer.
 
 ### Expiry vs. timeout (two different reapers)
 
-A task can end two ways:
+| | Task timeout (`A2AGatewayService`) | Task reaper (`TaskExpirer`) |
+| --- | --- | --- |
+| Catches | in-flight tasks that miss the response window | terminal tasks nobody retired |
+| Default | 120s, auto-FAILs the record | opt-in; scans every 60s, expires idle > 24h |
+| Scope | always on | must be explicitly started (deployment choice) |
 
-- **timeout** (default 120s): the `TaskExpirer` FAILs a task that stays
-  non-terminal for too long — the safety net for sync-mode callers that
-  already gave up;
-- **expiry** (opt-in, default 24h): the `TaskReaper` deletes terminal
-  records on a retention horizon — a retention policy, not a failure
-  path.
+### Where the semantics are enforced (and tested)
 
-Semantics-to-test mapping:
-
-| Guarantee | Test |
-| --- | --- |
-| task created before publish, always queryable | A2AGatewayServiceTest
-| sync/async duality, 202+poll | A2AGatewayHttpHandlerTest |
-| 400/404/500/504 failure surface | A2AGatewayHttpHandlerTest |
-| terminal-state + epoch fencing | MetaBackedTaskStoreTest |
-| multi-instance + meta outage | A2aMultiInstanceHaIntegrationTest |
-| agent liveness (TTL, heartbeat) | MetaAgentCardRegistryTest |
-
+| Guarantee | Enforcement | Test |
+| --- | --- | --- |
+| Accepted submit is queryable | create-before-publish ordering | `A2AEndToEndIntegrationTest` |
+| Terminal states are final | terminal guard + epoch CAS | `A2AGatewaySyncSubmitNonBlockingTest`, `A2aMultiInstanceHaIntegrationTest` |
+| Stale writer cannot flip a live record | `taskEpoch` CAS in `MetaBackedTaskStore` | `A2aMultiInstanceHaIntegrationTest#staleEpochWriterCannotFlipTaskStatus` |
+| Meta outage surfaces (no silent drop) | submit failure mapping to 5xx | `A2aMultiInstanceHaIntegrationTest#metaOutageOnSubmittingInstanceSurfacesFailureAndRecovers` |
+| Cards visible across instances | prefix-watch cache in `MetaAgentCardRegistry` | `A2aMultiInstanceHaIntegrationTest#agentCardRegisteredOnAIsVisibleOnB` |
+| Cross-instance roundtrip completes | `EventMeshA2ATransport` exact-topic routing (#5482) | `A2aMultiInstanceHaIntegrationTest#crossInstanceTaskRoundtripCompletes` |
+| Late response cannot un-fail a task | `A2AGatewayService` response guard | `A2AGatewayFailureModeTest` |
 ## Related capabilities
 
 The A2A protocol is one half of EventMesh's agent story; the other half is the
@@ -833,7 +832,7 @@ The A2A protocol is one half of EventMesh's agent story; the other half is the
   task lifecycle, AgentCard discovery, SSE streaming between agents.
 - **[Streaming agent + tools](agent-tools.md)** — agent-*to*-LLM: OpenAI-compatible
   streaming sessions with a function-calling tool loop. Any connector plugin doubles as an
-  agent tool; custom tools ship as [`eventmesh-agent-plugin/`](https://github.com/apache/eventmesh/tree/develop/eventmesh-agent-plugin)
+  agent tool; custom tools ship as [`eventmesh-agent-plugin/`](../../eventmesh-agent-plugin/)
   jars; topics can trigger agents as events (`agent.subscribe.topics`) with decisions
   published back onto the mesh for sink delivery.
 
