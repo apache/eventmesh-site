@@ -735,8 +735,9 @@ SUBMITTED ──► WORKING ──► COMPLETED
   an agent that only replies with the final result skips `WORKING`.
 - `COMPLETED` / `FAILED` / `CANCELED` are **terminal**: once the store
   holds a terminal state, a late/duplicate response, a racing cancel, or a
-  restarted writer can never flip the record back (the gateway drops late
-  responses for terminal tasks; the store's CAS rejects stale epochs).
+  restarted writer can never flip the record back (`A2AGatewayService`
+  drops late responses for terminal tasks; the store's CAS rejects stale
+  epochs).
 - Cancellation (`DELETE /a2a/tasks/{id}`) is idempotent: cancelling a
   non-existent or already-terminal task returns `404` with
   `not_cancellable` - it never transitions a terminal record.
