@@ -832,7 +832,7 @@ The A2A protocol is one half of EventMesh's agent story; the other half is the
   task lifecycle, AgentCard discovery, SSE streaming between agents.
 - **[Streaming agent + tools](agent-tools.md)** — agent-*to*-LLM: OpenAI-compatible
   streaming sessions with a function-calling tool loop. Any connector plugin doubles as an
-  agent tool; custom tools ship as [`eventmesh-agent-plugin/`](../../eventmesh-agent-plugin/)
+  agent tool; custom tools ship as [`eventmesh-agent-plugin/`](https://github.com/apache/eventmesh/tree/develop/eventmesh-agent-plugin)
   jars; topics can trigger agents as events (`agent.subscribe.topics`) with decisions
   published back onto the mesh for sink delivery.
 
