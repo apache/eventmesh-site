@@ -103,6 +103,7 @@ fail-closed `connector.admin.token`, and per-pod worker id/address. See
 [Connector HA](https://github.com/apache/eventmesh/blob/develop/deploy/kubernetes/README.md#connector-ha-multiple-workers)
 for the assignment mechanism and how to verify a worker registered.
 
+
 #### Connector HA drill (runnable failover verification)
 
 The multi-worker manifest above is the deployment; the drill proves it. `connector-ha-drill.sh`
